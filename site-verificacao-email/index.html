@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Verificação de Email</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #333;
+    }
+    .card {
+      background: #fff;
+      width: 100%;
+      max-width: 420px;
+      padding: 40px 32px;
+      border-radius: 16px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.2);
+      text-align: center;
+    }
+    h1 { margin-bottom: 8px; color: #667eea; font-size: 24px; }
+    p.subtitle { margin-bottom: 24px; color: #666; font-size: 14px; }
+    .step { margin-bottom: 20px; text-align: left; }
+    label { display: block; margin-bottom: 6px; font-weight: 600; font-size: 14px; color: #555; }
+    input {
+      width: 100%;
+      padding: 12px 14px;
+      font-size: 16px;
+      border: 2px solid #ddd;
+      border-radius: 8px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    input:focus { border-color: #667eea; }
+    button {
+      width: 100%;
+      padding: 12px;
+      font-size: 16px;
+      font-weight: 600;
+      color: #fff;
+      background: #667eea;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.2s;
+      margin-top: 8px;
+    }
+    button:hover { background: #5568d3; }
+    button:disabled { background: #999; cursor: not-allowed; }
+    .msg { margin-top: 16px; font-size: 14px; min-height: 20px; }
+    .msg.success { color: #2e7d32; }
+    .msg.error { color: #c62828; }
+    .hidden { display: none; }
+    .code-row { display: flex; gap: 8px; margin-top: 8px; }
+    .code-row input { width: 48px; text-align: center; font-size: 20px; font-weight: bold; }
+    .resend { margin-top: 14px; font-size: 13px; color: #667eea; cursor: pointer; text-decoration: underline; }
+    .resend:disabled { color: #999; cursor: not-allowed; text-decoration: none; }
+  </style>
+</head>
+<body>
+
+  <div class="card">
+    <h1>Verificação de Email</h1>
+    <p class="subtitle">Insira seu email para receber um código de confirmação.</p>
+
+    <!-- Passo 1: email -->
+    <div id="step-email">
+      <div class="step">
+        <label for="email">Seu email</label>
+        <input type="email" id="email" placeholder="seu@email.com" />
+      </div>
+      <button id="btnSend">Enviar código</button>
+    </div>
+
+    <!-- Passo 2: código -->
+    <div id="step-code" class="hidden">
+      <div class="step">
+        <label for="verificationId">ID da solicitação (apenas teste)</label>
+        <input type="text" id="verificationId" placeholder="cole o verificationId" readonly style="background:#f9f9f9; cursor:default;" />
+      </div>
+      <div class="step">
+        <label>Código de 6 dígitos</label>
+        <div class="code-row">
+          <input type="text" id="c1" maxlength="1" />
+          <input type="text" id="c2" maxlength="1" />
+          <input type="text" id="c3" maxlength="1" />
+          <input type="text" id="c4" maxlength="1" />
+          <input type="text" id="c5" maxlength="1" />
+          <input type="text" id="c6" maxlength="1" />
+        </div>
+        <input type="hidden" id="code" />
+      </div>
+      <button id="btnVerify">Verificar código</button>
+      <div class="resend" id="btnResend">Não recebeu o código? Reenviar</div>
+    </div>
+
+    <div id="msg" class="msg"></div>
+  </div>
+
+  <script>
+    const API = 'http://localhost:3000/api'; // ajuste se publicar o backend em outro endereço
+
+    const $ = (id) => document.getElementById(id);
+    const stepEmail = $('step-email');
+    const stepCode = $('step-code');
+    const msg = $('msg');
+
+    function showMsg(text, type) {
+      msg.textContent = text;
+      msg.className = 'msg ' + (type || 'error');
+    }
+
+    function clearMsg() { msg.textContent = ''; }
+
+    // Enviar email
+    $('btnSend').addEventListener('click', async () => {
+      const email = $('email').value.trim();
+      if (!email) { showMsg('Digite seu email.'); return; }
+
+      $('btnSend').disabled = true;
+      $('btnSend').textContent = 'Enviando...';
+      clearMsg();
+
+      try {
+        const res = await fetch(`${API}/send-verification`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email }),
+        });
+        const data = await res.json();
+
+        if (!res.ok || !data.ok) {
+          showMsg(data.message || 'Erro ao enviar código.');
+          return;
+        }
+
+        // Guarda o verificationId no campo oculto (útil para teste com Ethereal)
+        $('verificationId').value = data.verificationId || '';
+
+        // Em desenvolvimento com Ethereal, o código vem na resposta para facilitar o teste
+        if (data.code) {
+          showMsg('Código gerado (teste Ethereal): ' + data.code, 'success');
+        } else {
+          showMsg('Código enviado para ' + email + '. Verifique sua caixa de entrada.', 'success');
+        }
+
+        stepEmail.classList.add('hidden');
+        stepCode.classList.remove('hidden');
+      } catch (err) {
+        showMsg('Erro de conexão com o servidor.');
+      } finally {
+        $('btnSend').disabled = false;
+        $('btnSend').textContent = 'Enviar código';
+      }
+    });
+
+    // Monta o código de 6 inputs
+    const inputs = ['c1','c2','c3','c4','c5','c6'].map((id) => $(id));
+    inputs.forEach((input, i) => {
+      input.addEventListener('input', (e) => {
+        const val = e.target.value.replace(/\D/g, '');
+        e.target.value = val;
+        if (val && i < inputs.length - 1) inputs[i + 1].focus();
+        updateHiddenCode();
+      });
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Backspace' && !e.target.value && i > 0) inputs[i - 1].focus();
+      });
+    });
+
+    function updateHiddenCode() {
+      $('code').value = inputs.map((i) => i.value).join('');
+    }
+
+    // Verificar código
+    $('btnVerify').addEventListener('click', async () => {
+      const verificationId = $('verificationId').value.trim();
+      const code = $('code').value;
+
+      if (!verificationId || code.length !== 6) {
+        showMsg('Preencha o ID e o código de 6 dígitos.');
+        return;
+      }
+
+      $('btnVerify').disabled = true;
+      $('btnVerify').textContent = 'Verificando...';
+      clearMsg();
+
+      try {
+        const res = await fetch(`${API}/verify-email`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ verificationId, code }),
+        });
+        const data = await res.json();
+
+        if (!res.ok || !data.ok) {
+          showMsg(data.message || 'Código inválido.');
+          $('btnVerify').disabled = false;
+          $('btnVerify').textContent = 'Verificar código';
+          return;
+        }
+
+        showMsg(data.message, 'success');
+        $('btnVerify').style.display = 'none';
+        $('btnResend').style.display = 'none';
+        inputs.forEach((i) => (i.disabled = true));
+      } catch (err) {
+        showMsg('Erro de conexão com o servidor.');
+        $('btnVerify').disabled = false;
+        $('btnVerify').textContent = 'Verificar código';
+      }
+    });
+
+    // Reenviar
+    $('btnResend').addEventListener('click', async () => {
+      const email = $('email').value.trim();
+      if (!email) return;
+
+      $('btnResend').disabled = true;
+      $('btnResend').textContent = 'Reenviando...';
+      clearMsg();
+
+      try {
+        const res = await fetch(`${API}/resend-verification`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email }),
+        });
+        const data = await res.json();
+
+        if (!res.ok || !data.ok) {
+          showMsg(data.message || 'Erro ao reenviar.');
+          return;
+        }
+
+        if (data.code) showMsg('Novo código (teste): ' + data.code, 'success');
+        else showMsg('Código reenviado com sucesso.', 'success');
+      } catch (err) {
+        showMsg('Erro de conexão.');
+      } finally {
+        $('btnResend').disabled = false;
+        $('btnResend').textContent = 'Não recebeu o código? Reenviar';
+      }
+    });
+  </script>
+</body>
+</html>
